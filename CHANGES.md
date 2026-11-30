@@ -31,6 +31,8 @@ VERSION ファイルを上げただけの場合は変更履歴記録は不要。
 
 ## タイムライン
 
+- 2026-11-30 [RELEASE] m159.8154.0.0
+  - @voluntas
 - 2026-11-30 [FIX] [m159] `android_jni_zero_generated_java.patch` を M159 の JNI 生成ターゲットに合わせる
   - M159 で swcodecs の JNI 生成ターゲットが `software_video_decoder_factory` と `software_video_encoder_factory` の 2 つに分割されたため、 `dist_jar("libwebrtc")` の依存を `generated_software_video_decoder_factory_jni_java` と `generated_software_video_encoder_factory_jni_java` に差し替える
   - @voluntas
