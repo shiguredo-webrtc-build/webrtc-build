@@ -31,6 +31,10 @@ VERSION ファイルを上げただけの場合は変更履歴記録は不要。
 
 ## タイムライン
 
+- 2026-11-30 [FIX] [m159] `revert_siso.patch` と `windows_arm64_fix_arm_neon_builtin_conflict.patch` の hunk を M159 のソースに合わせる
+  - `revert_siso.patch` は M159 で `build_aar.py` と `build_ios_libs.py` から `use_reclient` の指定が削除されて hunk の context が変わったため、 M159 のソースに合わせる
+  - `windows_arm64_fix_arm_neon_builtin_conflict.patch` は M159 で `build/config/compiler/BUILD.gn` の `config("compiler")` に `enable_cast_receiver` のブロックが追加されて hunk の context が変わったため、 M159 のソースに合わせる
+  - @voluntas
 - 2026-11-05 [RELEASE] m158.8127.1.0
   - @zztkm
 - 2026-11-04 [RELEASE] m158.8127.0.0

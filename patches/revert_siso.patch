@@ -1,8 +1,8 @@
 diff --git a/tools_webrtc/android/build_aar.py b/tools_webrtc/android/build_aar.py
-index e394f75883..d3da72694c 100755
+index e9638d6fd2..74babd92fa 100755
 --- a/tools_webrtc/android/build_aar.py
 +++ b/tools_webrtc/android/build_aar.py
-@@ -118,10 +118,8 @@ def _RunGN(args):
+@@ -119,10 +119,8 @@ def _RunGN(args):
  
  def _RunNinja(output_directory, args):
      cmd = [
@@ -15,7 +15,7 @@ index e394f75883..d3da72694c 100755
      ]
      cmd.extend(args)
      logging.debug('Running: %r', cmd)
-@@ -177,14 +175,9 @@ def Build(build_dir, arch, use_remoteexec, extra_gn_args, extra_gn_switches,
+@@ -183,11 +181,9 @@ def Build(build_dir,
          'is_component_build': False,
          'rtc_include_tests': False,
          'target_cpu': _GetTargetCpu(arch),
@@ -24,16 +24,13 @@ index e394f75883..d3da72694c 100755
 -        'use_siso': True,
      }
 -    if use_remoteexec:
--        gn_args.update({
--            'use_remoteexec': True,
--            'use_reclient': False,
--        })
+-        gn_args['use_remoteexec'] = True
      arm_version = _GetArmVersion(arch)
      if arm_version:
          gn_args['arm_version'] = arm_version
-@@ -198,7 +191,7 @@ def Build(build_dir, arch, use_remoteexec, extra_gn_args, extra_gn_switches,
+@@ -201,7 +197,7 @@ def Build(build_dir,
  
-     ninja_args = TARGETS[:]
+     ninja_args = list(targets) if targets is not None else TARGETS[:]
      if use_remoteexec:
 -        ninja_args.extend(['-remote_jobs', '200'])
 +        ninja_args.extend(['-j', '200'])
@@ -41,10 +38,10 @@ index e394f75883..d3da72694c 100755
      _RunNinja(output_directory, ninja_args)
  
 diff --git a/tools_webrtc/ios/build_ios_libs.py b/tools_webrtc/ios/build_ios_libs.py
-index 08ae2f77ec..816cee5861 100755
+index 292561414a..12e0c25edd 100755
 --- a/tools_webrtc/ios/build_ios_libs.py
 +++ b/tools_webrtc/ios/build_ios_libs.py
-@@ -190,13 +190,8 @@ def BuildWebRTC(output_dir, target_environment, target_arch, flavor,
+@@ -191,10 +191,8 @@ def BuildWebRTC(output_dir, target_environment, target_arch, flavor,
                     ('true' if libvpx_build_vp9 else 'false'))
  
      gn_args.append('use_lld=true')
@@ -52,14 +49,11 @@ index 08ae2f77ec..816cee5861 100755
      gn_args.append('rtc_enable_objc_symbol_export=true')
 -    gn_args.append('use_siso=true')
 -    if use_remoteexec:
--        gn_args.extend([
--            'use_remoteexec=true',
--            'use_reclient=false',
--        ])
+-        gn_args.append('use_remoteexec=true')
  
      args_string = ' '.join(gn_args + extra_gn_args)
      logging.info('Building WebRTC with args: %s', args_string)
-@@ -212,14 +207,13 @@ def BuildWebRTC(output_dir, target_environment, target_arch, flavor,
+@@ -210,14 +208,13 @@ def BuildWebRTC(output_dir, target_environment, target_arch, flavor,
      logging.info('Building target: %s', gn_target_name)
  
      cmd = [
