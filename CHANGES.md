@@ -35,6 +35,7 @@ VERSION ファイルを上げただけの場合は変更履歴記録は不要。
   - Apple のビルドはシステムの libc++abi を使うため `buildtools/third_party/libc++abi` のターゲットが存在しない。`macos_arm64`、`ios`、`ios_sdk` ではビルド対象から外す
   - `ios_proxy.patch` と `android_proxy.patch` は M160 で削除された `PeerConnectionFactory::worker_thread()` の代わりに `network_thread()` を使う
   - macOS と iOS の link test は M160 で削除された `RTCCallbackLogger` の代わりに `RTCLoggingConfig` を使う
+  - macOS と iOS の link test はシステムの libc++abi をリンクする
   - @voluntas
 - 2026-12-02 [FIX] [m160] `remove_crel.patch` と `android_jni_zero_generated_java.patch` を M160 のソースに合わせる
   - `remove_crel.patch` は M160 で CREL を有効にするブロックの直後に `is_wasm` 向けのブロックが追加されて hunk の context が変わったため、 M160 のソースに合わせる
