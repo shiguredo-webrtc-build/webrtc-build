@@ -31,6 +31,15 @@ VERSION ファイルを上げただけの場合は変更履歴記録は不要。
 
 ## タイムライン
 
+- 2026-11-30 [RELEASE] m159.8154.0.0
+  - @voluntas
+- 2026-11-30 [FIX] [m159] `android_jni_zero_generated_java.patch` を M159 の JNI 生成ターゲットに合わせる
+  - M159 で swcodecs の JNI 生成ターゲットが `software_video_decoder_factory` と `software_video_encoder_factory` の 2 つに分割されたため、 `dist_jar("libwebrtc")` の依存を `generated_software_video_decoder_factory_jni_java` と `generated_software_video_encoder_factory_jni_java` に差し替える
+  - @voluntas
+- 2026-11-30 [FIX] [m159] `revert_siso.patch` と `windows_arm64_fix_arm_neon_builtin_conflict.patch` の hunk を M159 のソースに合わせる
+  - `revert_siso.patch` は M159 で `build_aar.py` と `build_ios_libs.py` から `use_reclient` の指定が削除されて hunk の context が変わったため、 M159 のソースに合わせる
+  - `windows_arm64_fix_arm_neon_builtin_conflict.patch` は M159 で `build/config/compiler/BUILD.gn` の `config("compiler")` に `enable_cast_receiver` のブロックが追加されて hunk の context が変わったため、 M159 のソースに合わせる
+  - @voluntas
 - 2026-11-05 [RELEASE] m158.8127.1.0
   - @zztkm
 - 2026-11-04 [RELEASE] m158.8127.0.0
