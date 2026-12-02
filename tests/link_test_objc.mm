@@ -20,7 +20,7 @@
 #include "api/video_codecs/video_decoder_factory.h"
 #include "api/video_codecs/video_encoder_factory.h"
 
-#import "sdk/objc/api/logging/RTCCallbackLogger.h"
+#import "sdk/objc/api/logging/RTCLoggingConfig.h"
 #import "sdk/objc/api/peerconnection/RTCAudioSource.h"
 #import "sdk/objc/api/peerconnection/RTCAudioTrack.h"
 #import "sdk/objc/api/peerconnection/RTCCertificate.h"
@@ -171,11 +171,13 @@ int TestObjCToNativeCodecFactories() {
 // ロガーの実装が入っていることを確認する
 // RTCFileLogger は start でファイルを作るため、一時ディレクトリに出す
 int TestLoggers() {
-  RTCCallbackLogger* callback_logger = [[RTCCallbackLogger alloc] init];
-  [callback_logger start:^(NSString* message) {
+  RTCLoggingConfig* logging_config = [[RTCLoggingConfig alloc] init];
+  [logging_config addSinkWithHandler:^(NSString* message, RTCLoggingSeverity severity) {
     (void)message;
+    (void)severity;
   }];
-  [callback_logger stop];
+  // 既にログが初期化されている場合は NO が返るが、シンボルが引けることの確認が目的
+  (void)RTCInitializeLogging(logging_config);
 
   RTCFileLogger* file_logger =
       [[RTCFileLogger alloc] initWithDirPath:NSTemporaryDirectory() maxFileSize:1024 * 1024];
@@ -204,7 +206,6 @@ int TestClasses() {
     [RTCAudioSource class],
     [RTCAudioTrack class],
     [RTCCVPixelBuffer class],
-    [RTCCallbackLogger class],
     [RTCCameraVideoCapturer class],
     [RTCCertificate class],
     [RTCCodecSpecificInfoH264 class],
@@ -224,6 +225,7 @@ int TestClasses() {
     [RTCIceCandidateErrorEvent class],
     [RTCIceServer class],
     [RTCLegacyStatsReport class],
+    [RTCLoggingConfig class],
     [RTCMTLI420Renderer class],
     [RTCMTLNV12Renderer class],
     [RTCMTLRGBRenderer class],
