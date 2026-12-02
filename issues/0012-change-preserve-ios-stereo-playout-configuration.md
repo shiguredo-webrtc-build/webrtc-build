@@ -1,7 +1,7 @@
 # ADM の再初期化後も stereo 出力設定を保持する
 
 - Created: 2026-09-07
-- Completed: {YYYY-MM-DD}
+- Completed: 2026-12-02
 - Branch: feature/m150.7871
 - Polished: {YYYY-MM-DD}
 
@@ -47,3 +47,30 @@ mono、stereo の無効化、複数回の再初期化を含め、モックやス
 - 設定変更と getter のライフサイクル上の契約が説明され、検証結果が記録されている。
 
 ## 解決方法
+
+stereo 出力設定を ADM の構築時に確定させ、`Init()` のたびに再適用する形で保持した。
+
+### 実装
+
+- `418ce63`（m150.7871.3.3）で `AudioDeviceModuleIOS` に `stereo_playout_enabled_on_init_` を追加し、未初期化時の `SetStereoPlayout()` は設定値だけを保持、`Init()` で `AudioDeviceIOS` と `AudioDeviceBuffer` に適用するようにした。`Terminate()` 後も同じ ADM で設定が維持される。
+- `94956d4`（0020、m154.8037.1.2 以降）で、公開 API を `RTCAudioDeviceModule` の `initWithBypassVoiceProcessing:stereoPlayoutEnabled:` に変更し、`AudioDeviceModuleIOS` の設定を構築時定数 `stereo_playout_enabled_` にした。`setStereoPlayoutEnabled:` / `stereoPlayoutEnabled` は削除した。`Init()` のたびに `SetStereoPlayout(stereo_playout_enabled_)` を呼ぶ動作は維持している。
+- `AudioDeviceModuleIOS::SetStereoPlayout()` は `AudioDeviceBuffer` の playout channels を 2 にし、`AudioDeviceIOS::SetStereoPlayout()` は `playout_parameters_.channels` を 2 にする。`AudioDeviceIOS::CreateAudioUnit()` は 2ch のとき `RemoteIOAudioUnit` を生成する。
+- `AudioDeviceModuleIOS::Terminate()` は `audio_device_` と `audio_device_buffer_` を破棄するため、再 `Init()` では新しい `AudioDeviceIOS` に構築時設定が再適用される。
+
+### 検証
+
+m156 の `ios_sdk` 向け音声パッチを適用したソース（`_source/ios_sdk/webrtc/src`）で以下を確認した。
+
+- `AudioDeviceModuleIOS::Init()` が `SetStereoPlayout(stereo_playout_enabled_)` を呼ぶこと。
+- `Terminate()` 後に再 `Init()` すると、新しい `AudioDeviceIOS` に同じ stereo 設定が適用されること。
+- `AudioDeviceIOS::CreateAudioUnit()` が 2ch のとき `RemoteIOAudioUnit` を選ぶこと。
+- `RTCStereoAudioOutputTests` の `checkDeferredInitializationWithStereo:` が `Init()` → `Terminate()` → `Init()` 後の `StereoPlayout` と `GetPlayoutAudioParameters` を検証していること。
+
+この checkout ではビルドと XCTest は未実行である（`_build/ios_sdk` が空）。上記は実ソースとテストコードの確認までで、テストの実行結果は記録していない。
+
+### 残課題
+
+- MediaEngine / PeerConnection を使った stereo の再初期化テストはない。`RTCAudioDeviceModuleThreadingTests` の factory ライフタイムテストは mono のみである。
+- Sora iOS SDK 側の `stereoMediaEngineAnchor` 削除はこのリポジトリ外であり、未確認である。
+- `patches/ios_stereo_audio_output.md` は 0020 後の init 引数 API に追随しておらず、削除済みの `setStereoPlayoutEnabled:` / `stereoPlayoutEnabled` を案内している。更新が必要である。
+- 本 issue の「現在の公開 API を維持する」は 0020 で前提が変わった。setter/getter を削除して init 引数へ変更した判断は 0020 による。
