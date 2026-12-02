@@ -31,6 +31,10 @@ VERSION ファイルを上げただけの場合は変更履歴記録は不要。
 
 ## タイムライン
 
+- 2026-12-02 [FIX] [m160] `remove_crel.patch` と `android_jni_zero_generated_java.patch` を M160 のソースに合わせる
+  - `remove_crel.patch` は M160 で CREL を有効にするブロックの直後に `is_wasm` 向けのブロックが追加されて hunk の context が変わったため、 M160 のソースに合わせる
+  - `android_jni_zero_generated_java.patch` は M160 で `logging_java` と `generated_logging_jni_java` が削除されたため依存から外し、 `dist_jar("libwebrtc")` の deps を M160 の並びに合わせる
+  - @voluntas
 - 2026-11-30 [RELEASE] m159.8154.0.0
   - @voluntas
 - 2026-11-30 [FIX] [m159] `android_jni_zero_generated_java.patch` を M159 の JNI 生成ターゲットに合わせる
