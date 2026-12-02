@@ -31,6 +31,8 @@ VERSION ファイルを上げただけの場合は変更履歴記録は不要。
 
 ## タイムライン
 
+- 2026-12-02 [RELEASE] m160.8195.0.0
+  - @voluntas
 - 2026-12-02 [FIX] [m160] macOS / iOS / Android でビルドできるように修正する
   - Apple のビルドはシステムの libc++abi を使うため `buildtools/third_party/libc++abi` のターゲットが存在しない。`macos_arm64`、`ios`、`ios_sdk` ではビルド対象から外す
   - `ios_proxy.patch` と `android_proxy.patch` は M160 で削除された `PeerConnectionFactory::worker_thread()` の代わりに `network_thread()` を使う
