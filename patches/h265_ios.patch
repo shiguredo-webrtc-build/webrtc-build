@@ -865,7 +865,7 @@ new file mode 100644
 index 0000000000..3e1e274205
 --- /dev/null
 +++ b/sdk/objc/components/video_codec/RTCVideoEncoderH265.mm
-@@ -0,0 +1,606 @@
+@@ -0,0 +1,617 @@
 +/*
 + *  Copyright (c) 2018 The WebRTC project authors. All Rights Reserved.
 + *
@@ -894,6 +894,7 @@ index 0000000000..3e1e274205
 +#import "helpers/UIDevice+RTCDevice.h"
 +#endif
 +
++#include "api/video/video_timing.h"
 +#include "common_video/h265/h265_bitstream_parser.h"
 +#include "common_video/include/bitrate_adjuster.h"
 +#include "libyuv/convert_from.h"
@@ -1407,7 +1408,11 @@ index 0000000000..3e1e274205
 +    RTC_LOG(LS_INFO) << "Generated keyframe";
 +  }
 +
-+  std::unique_ptr<webrtc::Buffer> buffer(new webrtc::Buffer());
++  // packetization は m160 から network thread 上で非同期に実行されるため、
++  // callback が返った後も buffer を参照できる必要がある。
++  // deallocator から解放するため、__block にして block でキャプチャできるようにする
++  __block std::unique_ptr<webrtc::Buffer> buffer =
++      std::make_unique<webrtc::Buffer>();
 +  if (_useAnnexB) {
 +    if (!webrtc::H265CMSampleBufferToAnnexBBuffer(sampleBuffer, isKeyframe, buffer.get())) {
 +      RTC_LOG(LS_WARNING) << "Unable to parse H265 encoded buffer";
@@ -1431,9 +1436,15 @@ index 0000000000..3e1e274205
 +  }
 +
 +  RTC_OBJC_TYPE (RTCEncodedImage)* frame = [[RTC_OBJC_TYPE (RTCEncodedImage) alloc] init];
-+  frame.buffer = [NSData dataWithBytesNoCopy:buffer->data()
-+                                      length:buffer->size()
-+                                freeWhenDone:NO];
++  // buffer の所有権を NSData に渡す。H264 の RTCVideoEncoderH264.mm と同じ構造。
++  // m160 から packetization が network thread 上で非同期に行われるため、
++  // callback が返った後も buffer が有効である必要がある
++  frame.buffer =
++      [[NSData alloc] initWithBytesNoCopy:buffer->data()
++                                   length:buffer->size()
++                              deallocator:^(void *bytes, NSUInteger size) {
++                                buffer.reset();
++                              }];
 +  frame.encodedWidth = width;
 +  frame.encodedHeight = height;
 +  frame.frameType =

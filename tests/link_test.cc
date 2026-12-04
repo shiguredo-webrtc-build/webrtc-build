@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <span>
@@ -38,7 +39,9 @@
 #include "api/task_queue/task_queue_factory.h"
 #include "api/transport/rtp/corruption_detection_message.h"
 #include "api/video/adapted_video_track_source.h"
+#include "api/video/encoded_image.h"
 #include "api/video/i420_buffer.h"
+#include "api/video/video_codec_type.h"
 #include "api/video/video_frame.h"
 #include "api/video_codecs/sdp_video_format.h"
 #include "api/video_codecs/video_encoder_factory_template.h"
@@ -49,6 +52,10 @@
 #include "modules/desktop_capture/desktop_capture_options.h"
 #include "modules/desktop_capture/desktop_capturer.h"
 #include "modules/rtp_rtcp/source/corruption_detection_extension.h"
+#include "modules/rtp_rtcp/source/create_video_rtp_depacketizer.h"
+#include "modules/rtp_rtcp/source/rtp_format.h"
+#include "modules/rtp_rtcp/source/rtp_packet_to_send.h"
+#include "modules/rtp_rtcp/source/rtp_video_header.h"
 #include "modules/video_capture/video_capture.h"
 #include "modules/video_capture/video_capture_factory.h"
 #include "rtc_base/crypt_string_revive.h"
@@ -404,6 +411,112 @@ int TestH265VpsParser() {
   return 0;
 }
 
+// AnnexB 形式の H.265 フレームを RTP にパケット化してからデパケット化して戻し、
+// 元のフレームと一致することを確認する
+// RtpPacketizer::Create と CreateVideoRtpDepacketizer は RTC_ENABLE_H265 の
+// 定義が無いと H.265 を扱えないため、アーカイブへの組み込みまで含めて確認できる
+int RoundTripH265Frame(const std::span<const uint8_t> frame, const char* context) {
+  // H.265 の RTP パケット化。1 パケットの上限は配布するアーカイブで
+  // 使われる既定値と同じ 1200 バイトにする
+  webrtc::RtpPacketizer::PayloadSizeLimits limits;
+  limits.max_payload_len = 1200;
+  const webrtc::RTPVideoHeader video_header;
+  std::unique_ptr<webrtc::RtpPacketizer> packetizer = webrtc::RtpPacketizer::Create(
+      webrtc::RtpPacketizer::PacketizationFormat::kH265, frame, limits, video_header);
+  std::array<char, 256> message;
+  if (packetizer == nullptr || packetizer->NumPackets() == 0) {
+    std::snprintf(message.data(), message.size(), "%s の RTP パケット化に失敗しました",
+                  context);
+    return Failed(message.data());
+  }
+  // NumPackets() はパケットを取り出すごとに減るため、最初に数を確定させておく
+  const size_t num_packets = packetizer->NumPackets();
+  std::vector<webrtc::CopyOnWriteBuffer> rtp_payloads;
+  rtp_payloads.reserve(num_packets);
+  for (size_t i = 0; i < num_packets; ++i) {
+    webrtc::RtpPacketToSend packet(nullptr, 1500);
+    if (!packetizer->NextPacket(&packet) || packet.payload_size() == 0) {
+      std::snprintf(message.data(), message.size(), "%s の RTP パケットの生成に失敗しました",
+                    context);
+      return Failed(message.data());
+    }
+    rtp_payloads.emplace_back(packet.payload());
+  }
+
+  // H.265 の RTP 逆パケット化。パケットごとのペイロードをパースしてから、
+  // フレームとして組み立て直し、元のフレームと一致するかを見る。
+  // Parse の戻り値はペイロードのデータを参照するため、組み立てまで保持する
+  std::unique_ptr<webrtc::VideoRtpDepacketizer> depacketizer =
+      webrtc::CreateVideoRtpDepacketizer(webrtc::VideoCodecType::kVideoCodecH265);
+  if (depacketizer == nullptr) {
+    std::snprintf(message.data(), message.size(), "%s のデパケット化器を作成できませんでした",
+                  context);
+    return Failed(message.data());
+  }
+  std::vector<webrtc::VideoRtpDepacketizer::ParsedRtpPayload> parsed_payloads;
+  for (const webrtc::CopyOnWriteBuffer& rtp_payload : rtp_payloads) {
+    const std::optional<webrtc::VideoRtpDepacketizer::ParsedRtpPayload> parsed =
+        depacketizer->Parse(rtp_payload);
+    if (!parsed.has_value()) {
+      std::snprintf(message.data(), message.size(), "%s の RTP パケットのパースに失敗しました",
+                    context);
+      return Failed(message.data());
+    }
+    parsed_payloads.push_back(std::move(*parsed));
+  }
+  std::vector<std::span<const uint8_t>> payload_spans;
+  payload_spans.reserve(parsed_payloads.size());
+  for (const webrtc::VideoRtpDepacketizer::ParsedRtpPayload& parsed : parsed_payloads) {
+    payload_spans.emplace_back(parsed.video_payload.data(), parsed.video_payload.size());
+  }
+  const webrtc::scoped_refptr<webrtc::EncodedImageBuffer> assembled =
+      depacketizer->AssembleFrame(payload_spans);
+  if (assembled == nullptr || assembled->size() != frame.size() ||
+      std::memcmp(assembled->data(), frame.data(), frame.size()) != 0) {
+    std::snprintf(message.data(), message.size(),
+                  "%s の逆パケット化で組み立てたフレームが元のフレームと一致しません", context);
+    return Failed(message.data());
+  }
+  std::printf("link_test: H.265 の %s の確認に成功しました (%zu パケット)\n", context,
+              rtp_payloads.size());
+  return 0;
+}
+
+int TestH265Packetization() {
+  // 複数の小さい NALU は Aggregation Packet にまとめられる。
+  // VPS と SPS と PPS と IDR の 4 NALU を含む AnnexB 形式のフレーム。
+  // H.265 の depacketizer が組み立てるフレームの start code は 4 バイトなので、
+  // 入力も 4 バイトにして、パケット化の前後で byte 一致する形にする。
+  // NALU の中身はダミーでよく、start code と NALU ヘッダの形式だけが重要。
+  // NALU の payload に 0x00 を含めないのは、payload の末尾の 0x00 が
+  // 次の start code の一部として解釈されて NALU の長さが変わるのを避けるため
+  const uint8_t frame[] = {
+      // VPS (nal_unit_type 32)
+      0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x01, 0x02, 0x03, 0x04,
+      // SPS (nal_unit_type 33)
+      0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x05, 0x06, 0x07, 0x08,
+      // PPS (nal_unit_type 34)
+      0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0x09, 0x0a,
+      // IDR_W_RADL (nal_unit_type 19)
+      0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+  };
+  int result = RoundTripH265Frame(frame, "Aggregation Packet");
+  if (result != 0) {
+    return result;
+  }
+
+  // 1 つの NALU が 1 パケットの上限を超えると Fragmentation Unit に分割される。
+  // 分割されたパケット群が元の NALU に戻ることも確認する。
+  // ペイロードは 0 から 255 を繰り返すだけのパターンにして、
+  // start code (00 00 00 01) を含まないようにする
+  std::vector<uint8_t> big_frame;
+  big_frame.insert(big_frame.end(), {0x00, 0x00, 0x00, 0x01, 0x26, 0x01});
+  for (size_t i = 0; i < 2000; ++i) {
+    big_frame.push_back(static_cast<uint8_t>(i & 0xff));
+  }
+  return RoundTripH265Frame(big_frame, "Fragmentation Unit");
+}
+
 // Linux の v4l2 のデバイス情報が入っていることを確認する
 #if defined(WEBRTC_LINUX)
 int TestLinuxVideoCapture() {
@@ -465,6 +578,7 @@ extern "C" int webrtc_link_test_main() {
                            TestSocketAdapters, TestFieldTrials, TestTurnTlsClientCertificate,
                            TestLogSinks, TestEnableMedia, TestEnableMediaWithDefaults,
                            TestSimulcastEncoderAdapter, TestH265VpsParser,
+                           TestH265Packetization,
 #if defined(WEBRTC_MAC)
                            webrtc_link_test_objc,
 #endif
