@@ -429,8 +429,11 @@ int RoundTripH265Frame(const std::span<const uint8_t> frame, const char* context
                   context);
     return Failed(message.data());
   }
+  // NumPackets() はパケットを取り出すごとに減るため、最初に数を確定させておく
+  const size_t num_packets = packetizer->NumPackets();
   std::vector<webrtc::CopyOnWriteBuffer> rtp_payloads;
-  for (size_t i = 0; i < packetizer->NumPackets(); ++i) {
+  rtp_payloads.reserve(num_packets);
+  for (size_t i = 0; i < num_packets; ++i) {
     webrtc::RtpPacketToSend packet(nullptr, 1500);
     if (!packetizer->NextPacket(&packet) || packet.payload_size() == 0) {
       std::snprintf(message.data(), message.size(), "%s の RTP パケットの生成に失敗しました",
@@ -441,7 +444,8 @@ int RoundTripH265Frame(const std::span<const uint8_t> frame, const char* context
   }
 
   // H.265 の RTP 逆パケット化。パケットごとのペイロードをパースしてから、
-  // フレームとして組み立て直し、元のフレームと一致するかを見る
+  // フレームとして組み立て直し、元のフレームと一致するかを見る。
+  // Parse の戻り値はペイロードのデータを参照するため、組み立てまで保持する
   std::unique_ptr<webrtc::VideoRtpDepacketizer> depacketizer =
       webrtc::CreateVideoRtpDepacketizer(webrtc::VideoCodecType::kVideoCodecH265);
   if (depacketizer == nullptr) {
@@ -449,7 +453,7 @@ int RoundTripH265Frame(const std::span<const uint8_t> frame, const char* context
                   context);
     return Failed(message.data());
   }
-  std::vector<std::span<const uint8_t>> parsed_payloads;
+  std::vector<webrtc::VideoRtpDepacketizer::ParsedRtpPayload> parsed_payloads;
   for (const webrtc::CopyOnWriteBuffer& rtp_payload : rtp_payloads) {
     const std::optional<webrtc::VideoRtpDepacketizer::ParsedRtpPayload> parsed =
         depacketizer->Parse(rtp_payload);
@@ -458,10 +462,15 @@ int RoundTripH265Frame(const std::span<const uint8_t> frame, const char* context
                     context);
       return Failed(message.data());
     }
-    parsed_payloads.emplace_back(parsed->video_payload.data(), parsed->video_payload.size());
+    parsed_payloads.push_back(std::move(*parsed));
+  }
+  std::vector<std::span<const uint8_t>> payload_spans;
+  payload_spans.reserve(parsed_payloads.size());
+  for (const webrtc::VideoRtpDepacketizer::ParsedRtpPayload& parsed : parsed_payloads) {
+    payload_spans.emplace_back(parsed.video_payload.data(), parsed.video_payload.size());
   }
   const webrtc::scoped_refptr<webrtc::EncodedImageBuffer> assembled =
-      depacketizer->AssembleFrame(parsed_payloads);
+      depacketizer->AssembleFrame(payload_spans);
   if (assembled == nullptr || assembled->size() != frame.size() ||
       std::memcmp(assembled->data(), frame.data(), frame.size()) != 0) {
     std::snprintf(message.data(), message.size(),
@@ -476,16 +485,20 @@ int RoundTripH265Frame(const std::span<const uint8_t> frame, const char* context
 int TestH265Packetization() {
   // 複数の小さい NALU は Aggregation Packet にまとめられる。
   // VPS と SPS と PPS と IDR の 4 NALU を含む AnnexB 形式のフレーム。
-  // NALU の中身はダミーでよく、start code と NALU ヘッダの形式だけが重要
+  // H.265 の depacketizer が組み立てるフレームの start code は 4 バイトなので、
+  // 入力も 4 バイトにして、パケット化の前後で byte 一致する形にする。
+  // NALU の中身はダミーでよく、start code と NALU ヘッダの形式だけが重要。
+  // NALU の payload に 0x00 を含めないのは、payload の末尾の 0x00 が
+  // 次の start code の一部として解釈されて NALU の長さが変わるのを避けるため
   const uint8_t frame[] = {
       // VPS (nal_unit_type 32)
-      0x00, 0x00, 0x01, 0x40, 0x01, 0x01, 0x01, 0x01, 0x80, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x01, 0x02, 0x03, 0x04,
       // SPS (nal_unit_type 33)
-      0x00, 0x00, 0x01, 0x42, 0x01, 0x01, 0x01, 0x01, 0x80, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x05, 0x06, 0x07, 0x08,
       // PPS (nal_unit_type 34)
-      0x00, 0x00, 0x01, 0x44, 0x01, 0x01, 0x01,
+      0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0x09, 0x0a,
       // IDR_W_RADL (nal_unit_type 19)
-      0x00, 0x00, 0x01, 0x26, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+      0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
   };
   int result = RoundTripH265Frame(frame, "Aggregation Packet");
   if (result != 0) {
@@ -495,9 +508,9 @@ int TestH265Packetization() {
   // 1 つの NALU が 1 パケットの上限を超えると Fragmentation Unit に分割される。
   // 分割されたパケット群が元の NALU に戻ることも確認する。
   // ペイロードは 0 から 255 を繰り返すだけのパターンにして、
-  // start code (00 00 01) を含まないようにする
+  // start code (00 00 00 01) を含まないようにする
   std::vector<uint8_t> big_frame;
-  big_frame.insert(big_frame.end(), {0x00, 0x00, 0x01, 0x26, 0x01});
+  big_frame.insert(big_frame.end(), {0x00, 0x00, 0x00, 0x01, 0x26, 0x01});
   for (size_t i = 0; i < 2000; ++i) {
     big_frame.push_back(static_cast<uint8_t>(i & 0xff));
   }
