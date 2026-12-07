@@ -31,6 +31,10 @@ VERSION ファイルを上げただけの場合は変更履歴記録は不要。
 
 ## タイムライン
 
+- 2026-12-04 [FIX] [m160] Apple の H265 エンコーダーがエンコード結果バッファを所有しない問題を修正する
+  - @voluntas
+  - m160 から packetization がエンコード完了コールバックの返却後に network thread 上で非同期に実行されるため、 callback 返却後もバッファが有効である必要がある
+  - H264 の `RTCVideoEncoderH264.mm` と同じ構造にして、 バッファの所有権を NSData に渡す
 - 2026-12-02 [RELEASE] m160.8195.0.0
   - @voluntas
 - 2026-12-02 [FIX] [m160] macOS / iOS / Android でビルドできるように修正する
