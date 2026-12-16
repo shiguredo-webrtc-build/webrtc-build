@@ -1,8 +1,8 @@
 diff --git a/sdk/android/BUILD.gn b/sdk/android/BUILD.gn
-index 22f87cdc63..d53b3936c5 100644
+index 828aff652a..f6bcecb2e5 100644
 --- a/sdk/android/BUILD.gn
 +++ b/sdk/android/BUILD.gn
-@@ -27,6 +27,67 @@ if (is_android) {
+@@ -27,6 +27,65 @@ if (is_android) {
    # Aggregate targets #
    #####################
  
@@ -20,7 +20,6 @@ index 22f87cdc63..d53b3936c5 100644
 +    ":libjingle_peerconnection_metrics_default_java",
 +    ":libvpx_vp8_java",
 +    ":libvpx_vp9_java",
-+    ":logging_java",
 +    ":peerconnection_java",
 +    ":screencapturer_java",
 +    ":simulcast_java",
@@ -44,7 +43,6 @@ index 22f87cdc63..d53b3936c5 100644
 +    ":generated_libaom_av1_encoder_jni_java",
 +    ":generated_libvpx_vp8_jni_java",
 +    ":generated_libvpx_vp9_jni_java",
-+    ":generated_logging_jni_java",
 +    ":generated_metrics_jni_java",
 +    ":generated_native_api_jni_java",
 +    ":generated_peerconnection_jni_java",
@@ -70,7 +68,7 @@ index 22f87cdc63..d53b3936c5 100644
    dist_jar("libwebrtc") {
      _target_dir_name = get_label_info(":$target_name", "dir")
      output = "${root_out_dir}/lib.java${_target_dir_name}/${target_name}.jar"
-@@ -34,30 +95,12 @@ if (is_android) {
+@@ -34,29 +93,12 @@ if (is_android) {
      use_unprocessed_jars = true
      requires_android = true
  
@@ -88,7 +86,6 @@ index 22f87cdc63..d53b3936c5 100644
 -      ":libjingle_peerconnection_metrics_default_java",
 -      ":libvpx_vp8_java",
 -      ":libvpx_vp9_java",
--      ":logging_java",
 -      ":peerconnection_java",
 -      ":screencapturer_java",
 -      ":simulcast_java",
@@ -108,10 +105,10 @@ index 22f87cdc63..d53b3936c5 100644
    }
  
 diff --git a/third_party/jni_zero/BUILD.gn b/third_party/jni_zero/BUILD.gn
-index bbbfbe5460..41751d2ee1 100644
+index 1984ccc22e..5fd3471977 100644
 --- a/third_party/jni_zero/BUILD.gn
 +++ b/third_party/jni_zero/BUILD.gn
-@@ -29,6 +29,7 @@ generate_jni("generate_jni") {
+@@ -56,6 +56,7 @@ generate_jni("generate_jni") {
    visibility = [
      ":*",
      "//components/cronet/android/*",

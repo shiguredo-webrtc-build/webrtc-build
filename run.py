@@ -1100,8 +1100,12 @@ def get_test_link_libraries(target: str, webrtc_src_dir: str, work_dir: str) -> 
             "-lunwind",
         ]
     if target in ("macos_arm64", "ios", "ios_sdk"):
-        # Apple のフレームワークは GN がリンクに渡すものをそのまま渡す
-        return get_test_link_frameworks(webrtc_src_dir, work_dir, target)
+        # Apple のフレームワークは GN がリンクに渡すものをそのまま渡す。
+        # libc++abi は Apple ではシステムの libc++abi.dylib をリンクする
+        return [
+            *get_test_link_frameworks(webrtc_src_dir, work_dir, target),
+            "-lc++abi",
+        ]
     # Linux と Raspberry Pi OS
     return ["-lX11", "-ldl", "-lrt", "-lpthread"]
 
@@ -1686,7 +1690,12 @@ WEBRTC_BUILD_TARGETS: Dict[str, List[str]] = {
 
 def get_build_targets(target: str) -> List[str]:
     # ビルドする GN のターゲット。表に無いターゲット (Linux など) は共通のものを使う
-    return WEBRTC_BUILD_TARGETS.get(target, list(WEBRTC_BUILD_TARGETS_COMMON))
+    targets = WEBRTC_BUILD_TARGETS.get(target, list(WEBRTC_BUILD_TARGETS_COMMON))
+    if target in ("macos_arm64", "ios", "ios_sdk"):
+        # Apple のビルドはシステムの libc++abi を使うため、
+        # buildtools/third_party/libc++abi のターゲットはビルドグラフに存在しない
+        targets = [t for t in targets if t != "buildtools/third_party/libc++abi"]
+    return targets
 
 
 IOS_ARCHS = ["device:arm64"]
