@@ -610,6 +610,7 @@ DepsInfo = collections.namedtuple(
     "DepsInfo",
     [
         "macos_deployment_target",
+        "ios_deployment_target",
     ],
 )
 
@@ -1762,16 +1763,6 @@ def build_webrtc_ios(
         if gen_force:
             rm_rf(work_dir)
 
-        with cd(os.path.join(webrtc_src_dir, "tools_webrtc", "ios")):
-            ios_deployment_target = cmdcap(
-                [
-                    "python3",
-                    "-c",
-                    "from build_ios_libs import IOS_MINIMUM_DEPLOYMENT_TARGET;"
-                    f'print(IOS_MINIMUM_DEPLOYMENT_TARGET["{device}"])',
-                ]
-            )
-
         if not os.path.exists(os.path.join(work_dir, "args.gn")) or gen:
             gn_args = [
                 f"is_debug={'true' if debug else 'false'}",
@@ -1779,7 +1770,7 @@ def build_webrtc_ios(
                 f'target_cpu="{arch}"',
                 f'target_environment="{device}"',
                 "ios_enable_code_signing=false",
-                f'ios_deployment_target="{ios_deployment_target}"',
+                f'ios_deployment_target="{deps_info.ios_deployment_target}"',
                 f"enable_stripping={'false' if debug else 'true'}",
                 *IOS_COMMON_GN_ARGS,
                 *COMMON_GN_ARGS,
@@ -1831,6 +1822,8 @@ def build_webrtc_ios_sdk(
             "debug" if debug else "release",
             "--arch",
             *IOS_FRAMEWORK_ARCHS,
+            "--deployment-target",
+            deps_info.ios_deployment_target,
             "--extra-gn-args",
             to_gn_args(gn_args, extra_gn_args),
         ]
@@ -2197,19 +2190,8 @@ def generate_version_info(webrtc_src_dir, webrtc_package_dir):
         f.writelines(map(lambda x: (x + "\n").encode("utf-8"), lines))
 
 
-def generate_deps_info(webrtc_src_dir, webrtc_package_dir):
+def generate_deps_info(webrtc_package_dir):
     shutil.copyfile("DEPS", os.path.join(webrtc_package_dir, "DEPS"))
-    with cd(os.path.join(webrtc_src_dir, "tools_webrtc", "ios")):
-        ios_deployment_target = cmdcap(
-            [
-                "python3",
-                "-c",
-                "from build_ios_libs import IOS_MINIMUM_DEPLOYMENT_TARGET;"
-                'print(IOS_MINIMUM_DEPLOYMENT_TARGET["device"])',
-            ]
-        )
-    with open(os.path.join(webrtc_package_dir, "DEPS"), "ab") as f:
-        f.write(f"IOS_DEPLOYMENT_TARGET={ios_deployment_target}\n".encode("utf-8"))
 
 
 def package_webrtc(
@@ -2281,7 +2263,7 @@ def package_webrtc(
     generate_version_info(webrtc_src_dir, webrtc_package_dir)
 
     # 依存情報
-    generate_deps_info(webrtc_src_dir, webrtc_package_dir)
+    generate_deps_info(webrtc_package_dir)
 
     # ライブラリ
     src_root_dir = webrtc_build_dir
@@ -2729,7 +2711,10 @@ def main():
         webrtc_build_version=version_file["WEBRTC_BUILD_VERSION"],
     )
     deps_file = read_version_file("DEPS")
-    deps_info = DepsInfo(macos_deployment_target=deps_file["MACOS_DEPLOYMENT_TARGET"])
+    deps_info = DepsInfo(
+        macos_deployment_target=deps_file["MACOS_DEPLOYMENT_TARGET"],
+        ios_deployment_target=deps_file["IOS_DEPLOYMENT_TARGET"],
+    )
 
     if args.op == "build":
         mkdir_p(source_dir)

@@ -31,6 +31,9 @@ VERSION ファイルを上げただけの場合は変更履歴記録は不要。
 
 ## タイムライン
 
+- 2026-12-24 [CHANGE] [m161] iOS の deployment target を 14.0 から 16.0 に変更する
+  - `DEPS` に `IOS_DEPLOYMENT_TARGET=16.0` を追加し、 ios と ios_sdk のビルドに反映する
+  - @voluntas
 - 2026-12-16 [RELEASE] m161.8219.0.0
   - @voluntas
 - 2026-12-07 [RELEASE] m160.8195.0.1
